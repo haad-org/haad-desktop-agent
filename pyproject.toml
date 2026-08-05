@@ -1,0 +1,22 @@
+[project]
+name = "desktop-agent"
+version = "0.1.0"
+description = "Lightweight desktop agent for pushing sensors to Home Assistant via MQTT"
+authors = [
+    { name = "Markus Ressel", email = "mail+github@markusressel.de" }
+]
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "aiomqtt>=2.5.1",
+    "haad-mqtt-autodiscovery",
+]
+
+[tool.uv.sources]
+haad-mqtt-autodiscovery = { path = "../haad-mqtt-autodiscovery", editable = true }
+
+[project.scripts]
+desktop-agent = "desktop_agent.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

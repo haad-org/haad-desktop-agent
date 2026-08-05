@@ -1,0 +1,7 @@
+logs
+
+# development files
+**/__pycache__/
+.idea
+.coverage
+haad.egg-info
