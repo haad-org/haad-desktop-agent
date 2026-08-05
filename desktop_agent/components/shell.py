@@ -1,17 +1,17 @@
-import subprocess
 import asyncio
 import os
-from haad_mqtt_autodiscovery.entity.button import MQTTButton
-from haad_mqtt_autodiscovery.entity.switch import MQTTSwitch
-from haad_mqtt_autodiscovery.entity.sensor import MQTTSensor
-from haad_mqtt_autodiscovery.entity.number import MQTTNumber
-from haad_mqtt_autodiscovery.entity.text import MQTTText
-from haad_mqtt_autodiscovery import MQTTDevice, EntityCategory
-from typing import Optional, Callable, Any, Union
+from typing import Callable, Any, Union
 
 from desktop_agent.components import ComponentMixin
 from desktop_agent.components.polling import PollingMixin
 from desktop_agent.metrics import command_executions_total
+from haad_mqtt_autodiscovery import MQTTDevice, EntityCategory
+from haad_mqtt_autodiscovery.entity.button import MQTTButton
+from haad_mqtt_autodiscovery.entity.number import MQTTNumber
+from haad_mqtt_autodiscovery.entity.sensor import MQTTSensor
+from haad_mqtt_autodiscovery.entity.switch import MQTTSwitch
+from haad_mqtt_autodiscovery.entity.text import MQTTText
+
 
 class ShellButton(ComponentMixin, MQTTButton):
     def __init__(
@@ -19,13 +19,13 @@ class ShellButton(ComponentMixin, MQTTButton):
         identifier: str,
         name: str,
         command: str,
-        namespace: str = None,
-        icon: str = None,
-        entity_picture: str = None,
-        device: MQTTDevice = None,
-        unique_id: str = None,
-        initial_state: str = None,
-        entity_category: EntityCategory = None,
+        namespace: str | None = None,
+        icon: str | None = None,
+        entity_picture: str | None = None,
+        device: MQTTDevice | None = None,
+        unique_id: str | None = None,
+        initial_state: str | None = None,
+        entity_category: EntityCategory | None = None,
     ):
         namespace, device = self._resolve_context(namespace, device)
         super().__init__(
@@ -39,7 +39,7 @@ class ShellButton(ComponentMixin, MQTTButton):
     async def handle_command(self, payload: str):
         # Fire and forget the shell command
         asyncio.create_task(self._run_command(self.command))
-        
+
     async def _run_command(self, cmd: str):
         process = await asyncio.create_subprocess_shell(cmd, env=os.environ.copy(), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         _, stderr = await process.communicate()
@@ -58,13 +58,13 @@ class ShellSwitch(PollingMixin, MQTTSwitch):
         command_off: str,
         command_state: str,
         poll_interval: float = 1.0,
-        namespace: str = None,
-        icon: str = None,
-        entity_picture: str = None,
-        device: MQTTDevice = None,
-        unique_id: str = None,
+        namespace: str | None = None,
+        icon: str | None = None,
+        entity_picture: str | None = None,
+        device: MQTTDevice | None = None,
+        unique_id: str | None = None,
         initial_state: Union[str, bool] = False,
-        entity_category: EntityCategory = None,
+        entity_category: EntityCategory | None = None,
     ):
         namespace, device = self._resolve_context(namespace, device)
         super().__init__(
@@ -207,10 +207,10 @@ class ShellTextSensor(PollingMixin, MQTTText):
         command_state: str,
         command_set: str,
         poll_interval: float = 1.0,
-        namespace: str = None,
-        device: MQTTDevice = None,
-        unique_id: str = None,
-        entity_category: EntityCategory = None,
+        namespace: str | None = None,
+        device: MQTTDevice | None = None,
+        unique_id: str | None = None,
+        entity_category: EntityCategory | None = None,
         mode: str = "text"
     ):
         namespace, device = self._resolve_context(namespace, device)
@@ -253,6 +253,7 @@ class ShellTextSensor(PollingMixin, MQTTText):
         command_executions_total.labels(command_type="text_set", status=status).inc()
         await self._publish_state(payload)
 
+
 class ShellSensor(PollingMixin, MQTTSensor):
     def __init__(
         self,
@@ -260,15 +261,15 @@ class ShellSensor(PollingMixin, MQTTSensor):
         name: str,
         command: str,
         poll_interval: float = 1.0,
-        value_template: Callable[[str], Any] = None,
-        namespace: str = None,
-        device: MQTTDevice = None,
-        device_class: str = None,
-        unit_of_measurement: str = None,
-        state_class: str = None,
-        icon: str = None,
-        entity_picture: str = None,
-        unique_id: str = None
+        value_template: Callable[[str], Any] | None = None,
+        namespace: str | None = None,
+        device: MQTTDevice | None = None,
+        device_class: str | None = None,
+        unit_of_measurement: str | None = None,
+        state_class: str | None = None,
+        icon: str | None = None,
+        entity_picture: str | None = None,
+        unique_id: str | None = None
     ):
         namespace, device = self._resolve_context(namespace, device)
         super().__init__(

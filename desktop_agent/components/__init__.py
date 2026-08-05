@@ -12,8 +12,8 @@ class ComponentMixin:
     """
     def _resolve_context(
         self, 
-        namespace: str = None, 
-        device: MQTTDevice = None,
+        namespace: str | None = None,
+        device: MQTTDevice | None = None,
     ) -> Tuple[str, Optional[MQTTDevice]]:
         agent = get_active_agent()
         if agent:
