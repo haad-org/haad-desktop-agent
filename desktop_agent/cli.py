@@ -1,21 +1,22 @@
-import argparse
 import sys
 import os
 import importlib.util
+import click
+import logging
 
 from desktop_agent.core import DesktopAgent
 
+@click.group()
 def main():
-    parser = argparse.ArgumentParser(description="Run the desktop agent configuration")
-    parser.add_argument("config", help="Path to the python config file (e.g. config.py)")
-    args = parser.parse_args()
+    """Desktop Agent CLI"""
+    pass
 
-    config_path = os.path.abspath(args.config)
-    if not os.path.exists(config_path):
-        print(f"Error: Config file not found at {config_path}")
-        sys.exit(1)
+@main.command()
+@click.option('-c', '--config', type=click.Path(exists=True, dir_okay=False), required=True, help="Path to configuration file")
+def run(config):
+    """Run the desktop agent using the provided config file"""
+    config_path = os.path.abspath(config)
 
-    # Load the python module dynamically
     spec = importlib.util.spec_from_file_location("desktop_agent_config", config_path)
     module = importlib.util.module_from_spec(spec)
     sys.modules["desktop_agent_config"] = module
@@ -23,12 +24,11 @@ def main():
     try:
         spec.loader.exec_module(module)
     except Exception as e:
-        print(f"Error loading config file: {e}")
+        click.secho(f"Error loading config file: {e}", fg="red")
         import traceback
         traceback.print_exc()
         sys.exit(1)
 
-    # Find the DesktopAgent instance in the module
     agent = None
     for name, obj in module.__dict__.items():
         if isinstance(obj, DesktopAgent):
@@ -36,11 +36,10 @@ def main():
             break
 
     if not agent:
-        print("Error: Could not find a DesktopAgent instance in the config file.")
-        print("Did you forget to define 'with DesktopAgent(...) as agent:' ?")
+        click.secho("Error: Could not find a DesktopAgent instance in the config file.", fg="red")
+        click.echo("Did you forget to define 'with DesktopAgent(...) as agent:' ?")
         sys.exit(1)
 
-    # Run the agent!
     agent.run()
 
 if __name__ == "__main__":

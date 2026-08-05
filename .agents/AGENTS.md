@@ -1,0 +1,56 @@
+# desktop-agent Architecture
+
+This document outlines the architecture, layout, and operation of **desktop-agent**, a lightweight, code-first daemon for bridging desktop PCs/laptops into Home Assistant via MQTT Auto-Discovery.
+
+---
+
+## 📂 Project Structure & Ecosystem
+
+- **`desktop-agent`**: The core framework for the client device (`/home/markus/programming/PycharmProjects/desktop-agent`).
+- **`haad-mqtt-autodiscovery`**: A standalone, versionable library utilized by both `desktop-agent` and `haad` to map Python classes to Home Assistant's native MQTT Discovery format.
+
+## 🏗️ Architecture Overview
+
+The `desktop-agent` framework emphasizes a "Config as Code" paradigm, where the configuration is a pure Python script leveraging a contextual DSL. There is no runtime YAML configuration required for entities.
+
+```mermaid
+graph TD
+    Config[config_silver.py] -- with DesktopAgent() as agent --> ContextVar[_ACTIVE_AGENT]
+    Config -- instantiates --> ShellButton[Shell Components]
+    ShellButton -- detects context & registers via --> ComponentMixin
+    ContextVar -- connects to --> MQTT[AIOMQTT Broker]
+    ComponentMixin -- spawns polling loops --> PollingMixin
+    PollingMixin -- executes --> Subprocess[Shell Commands]
+```
+
+### 1. The Context Manager & DSL
+
+- **Context Magic**: `desktop-agent` utilizes Python's `contextvars` to track the active agent instantiation. Wrapping the initialization of components inside a `with DesktopAgent(...) as agent:` block allows components like `ShellSwitch` or `ShellButton` to automatically attach themselves to the daemon without boilerplate `.add()` loops.
+- **Component Mixins**: Custom hardware components utilize `ComponentMixin` for registration and `PollingMixin` to automatically attach `asyncio` loops tied to the agent's core runtime.
+
+### 2. Environment Configurations
+
+- **`.env` files**: Configuration for the MQTT Broker (IP, port, username, password) should be decoupled from the Python code itself to allow standalone deployments. The framework leverages `python-dotenv` to inject `MQTT_BROKER`, `MQTT_USER`, `MQTT_PW`, and `MQTT_PORT` into the runtime.
+
+### 3. Components & Shell Execution
+
+The system provides several core `Shell*` components bridging `haad-mqtt-autodiscovery` with the host OS:
+- `ShellButton`: Write-only fire-and-forget shell executions.
+- `ShellSwitch`: State-tracking dual execution (`command_on`, `command_off`, `command_state`).
+- `ShellSensor`: Read-only text or numeric polling sensors.
+- `ShellNumber`: Read-write value tracking.
+
+All components execute asynchronously via `asyncio.create_subprocess_shell` to ensure the core event loop never blocks during complex Bash command evaluation (e.g. tracking `system-control media status`).
+
+### 4. Observability
+
+- **Prometheus Exporter**: The `DesktopAgent` runs an embedded Prometheus exporter (via `prometheus-client`, default port `:8000`). It tracks:
+  - `desktop_mqtt_rx_total` (Incoming command count)
+  - `desktop_mqtt_tx_total` (Outgoing state updates / discovery payloads)
+  - `desktop_mqtt_connection_status` (Gauge for broker health)
+  - `desktop_command_executions_total` (Labeled by component type and execution status)
+
+### 🛠️ Common Operations
+
+- **Run the daemon**: `desktop-agent run -c config_silver.py` (Leveraging `click` CLI)
+- **Dependencies**: Uses `uv` for ultra-fast deterministic builds (`uv sync`).

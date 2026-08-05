@@ -6,8 +6,11 @@ class ComponentMixin:
     Automatically registers the component with the active DesktopAgent context.
     """
     def __init__(self, *args, **kwargs):
+        agent = get_active_agent()
+        if agent and "device" not in kwargs:
+            kwargs["device"] = agent.device
+            
         super().__init__(*args, **kwargs)
         
-        agent = get_active_agent()
         if agent:
             agent.add(self)

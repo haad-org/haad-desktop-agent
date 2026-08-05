@@ -3,14 +3,18 @@ import logging
 from typing import List, Optional
 import aiomqtt
 import json
+import re
 from contextvars import ContextVar
+from prometheus_client import start_http_server
 
-from haad_mqtt_autodiscovery.entity import MQTTEntity
+from haad_mqtt_autodiscovery.entity import MQTTEntity, MQTTManagerProtocol
+from haad_mqtt_autodiscovery import MQTTDevice
+from desktop_agent.metrics import mqtt_rx_total, mqtt_tx_total, mqtt_connection_status
 
 _ACTIVE_AGENT: ContextVar[Optional["DesktopAgent"]] = ContextVar("_ACTIVE_AGENT", default=None)
 _LOGGER = logging.getLogger("desktop_agent")
 
-class DesktopMQTTManager:
+class DesktopMQTTManager(MQTTManagerProtocol):
     def __init__(self, broker_host: str, broker_port: int, client: aiomqtt.Client):
         self.broker_host = broker_host
         self.broker_port = broker_port
@@ -29,22 +33,51 @@ class DesktopMQTTManager:
                 payload=json.dumps(payload),
                 retain=True
             )
+            mqtt_tx_total.inc()
             # Subscribe to command topics
             if hasattr(entity, 'command_topic') and hasattr(entity, 'handle_command'):
                 await self.client.subscribe(entity.command_topic)
 
     async def set_state(self, entity: MQTTEntity, state: str) -> None:
         await self.client.publish(topic=entity.state_topic, payload=state, retain=True)
+        mqtt_tx_total.inc()
 
     async def set_attributes(self, entity: MQTTEntity, attributes: str) -> None:
         await self.client.publish(topic=entity.json_attributes_topic, payload=attributes, retain=True)
+        mqtt_tx_total.inc()
 
 
 class DesktopAgent:
-    def __init__(self, broker_host: str, device_name: str, broker_port: int = 1883):
+    def __init__(
+        self, 
+        broker_host: str, 
+        device_name: str, 
+        broker_port: int = 1883, 
+        metrics_port: int = 8000, 
+        username: Optional[str] = None, 
+        password: Optional[str] = None,
+        area: Optional[str] = None
+    ):
         self.broker_host = broker_host
         self.broker_port = broker_port
+        self.metrics_port = metrics_port
+        self.username = username
+        self.password = password
         self.device_name = device_name
+        self.area = area
+        
+        # Ensure a clean slug for the device ID so it doesn't duplicate
+        slug = re.sub(r'[\s\-]+', '_', device_name.lower())
+        slug = re.sub(r'[^a-z0-9_]', '', slug)
+        
+        self.device = MQTTDevice(
+            identifiers=[f"desktop_agent_{slug}"],
+            name=device_name,
+            manufacturer="desktop-agent",
+            model="Client Node",
+            suggested_area=area
+        )
+        
         self.entities: List[MQTTEntity] = []
         self._loop_task = None
         self._token = None
@@ -63,11 +96,19 @@ class DesktopAgent:
 
     async def run_async(self):
         _LOGGER.info(f"Starting desktop-agent for '{self.device_name}' connecting to {self.broker_host}:{self.broker_port}")
+        start_http_server(self.metrics_port)
+        _LOGGER.info(f"Prometheus metrics exposed on port {self.metrics_port}")
         
         while True:
             try:
-                async with aiomqtt.Client(hostname=self.broker_host, port=self.broker_port) as client:
+                async with aiomqtt.Client(
+                    hostname=self.broker_host, 
+                    port=self.broker_port, 
+                    username=self.username, 
+                    password=self.password
+                ) as client:
                     _LOGGER.info("Connected to MQTT broker!")
+                    mqtt_connection_status.labels(broker=self.broker_host).set(1)
                     manager = DesktopMQTTManager(self.broker_host, self.broker_port, client)
                     
                     for entity in self.entities:
@@ -84,6 +125,7 @@ class DesktopAgent:
                     _LOGGER.info("All entities registered and publishing!")
 
                     async for message in client.messages:
+                        mqtt_rx_total.inc()
                         topic = message.topic.value
                         payload = message.payload.decode()
                         # Route incoming command to the right entity
@@ -93,6 +135,7 @@ class DesktopAgent:
                                     await entity.handle_command(payload)
                                     
             except aiomqtt.MqttError as error:
+                mqtt_connection_status.labels(broker=self.broker_host).set(0)
                 _LOGGER.warning(f"MQTT Error: {error}. Reconnecting in 5 seconds...")
                 await asyncio.sleep(5)
                 

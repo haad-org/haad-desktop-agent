@@ -1,0 +1,109 @@
+<h1 align="center">desktop-agent</h1>
+<p align="center">
+(<strong class="html-attribute">D</strong>esktop <strong class="html-attribute">A</strong>gent for Home Assistant Auto-Discovery)
+</p>
+
+`desktop-agent` is an asynchronous, code-first daemon built to bridge your desktop PC or laptop securely and reliably into Home Assistant using MQTT Auto-Discovery. It targets developers who prefer standard Python configuration over nested YAML, offering complete freedom to execute local shell commands while acting natively within the Home Assistant ecosystem.
+
+By leveraging a purely declarative object-oriented structure via Python context managers, `desktop-agent` allows you to model your host's capabilities (like display sleep, audio sinks, locks, and scripts) as fully managed entities mapped directly to Home Assistant.
+
+## 🛠️ Core Philosophy
+
+### Made by a Developer for Developers
+
+* **Pure Python Context DSL:** Zero YAML configuration needed for defining your entities. Your `config.py` uses `contextvars` to dynamically register your Shell components as they are instantiated.
+* **Native MQTT Auto-Discovery:** Inherits core bindings from the `haad-mqtt-autodiscovery` library, meaning entities seamlessly pop up in Home Assistant without tedious UI helpers or HA restarts.
+* **Non-Blocking Shell Execution:** Utilizes `asyncio.create_subprocess_shell` under the hood. Firing off complex Bash one-liners (e.g. tracking media playback status) never blocks the event loop.
+* **Independent & Decoupled:** Configured via a `.env` file, the daemon runs anywhere independently of your core `haad` setup, letting you track and control any workstation on your network.
+* **Rich Observability:** Built-in Prometheus metrics server out-of-the-box (`/metrics`), tallying command execution success rates, execution counts, and MQTT traffic health.
+
+## 🚀 Getting Started
+
+Setting up `desktop-agent` is as simple as installing any standard Python CLI application.
+
+### 1. Installation
+
+Initialize your project and install `desktop-agent` (using a tool like `uv`):
+
+```bash
+uv init
+# Add the desktop-agent repository
+uv add git+https://github.com/markusressel/desktop-agent.git
+```
+
+### 2. Configuration (`.env`)
+
+Create a `.env` file in your root to securely provide your MQTT Broker credentials:
+
+```env
+MQTT_BROKER=192.168.1.50
+MQTT_PORT=1883
+MQTT_USER=homeassistant
+MQTT_PW=your_secure_password
+```
+
+### 3. Your `config.py` DSL
+
+Define your desktop components inside a pure Python file using the `DesktopAgent` context manager. You can use our pre-built Shell components to poll or push shell execution directly into HA Entities.
+
+```python
+# config.py
+import os
+from dotenv import load_dotenv
+from desktop_agent import DesktopAgent
+from desktop_agent.components.shell import ShellButton, ShellSwitch, ShellNumber, ShellSensor
+
+load_dotenv()
+
+with DesktopAgent(
+    broker_host=os.environ.get("MQTT_BROKER"),
+    broker_port=int(os.environ.get("MQTT_PORT", 1883)),
+    username=os.environ.get("MQTT_USER"),
+    password=os.environ.get("MQTT_PW"),
+    device_name="MyWorkstation", 
+    metrics_port=8000
+) as agent:
+
+    # Automatically fires this shell command when pressed in Home Assistant
+    ShellButton(
+        namespace="my_pc", identifier="media_play", name="Media Play",
+        icon="mdi:play", command="system-control media play"
+    )
+    
+    # Exposes a bidirectional Switch to HA, polling state locally
+    ShellSwitch(
+        namespace="my_pc", identifier="displays_awake", name="Displays Awake",
+        icon="mdi:monitor-screenshot", poll_interval=1.0,
+        command_on="system-control display wakeup",
+        command_off="system-control display sleep",
+        command_state="system-control display awake | grep -q 'yes' && echo true || echo false"
+    )
+
+    # Exposes a read-only text sensor polling the current audio sink
+    ShellSensor(
+        namespace="my_pc", identifier="active_sink", name="Active Audio Sink",
+        icon="mdi:headphones", poll_interval=5.0,
+        command="system-control audio sink active -c description"
+    )
+```
+
+### 4. Bootstrapping via CLI
+
+Start the daemon using the bundled `click` CLI runner:
+
+```bash
+desktop-agent run -c config.py
+```
+
+`desktop-agent` will dynamically load your DSL, expose your Prometheus metrics on `:8000`, connect to MQTT, publish the Home Assistant Auto-Discovery configuration, and securely spool up the async subprocess routines!
+
+## ✨ Key Features
+
+### 1. `haad-mqtt-autodiscovery` Abstraction
+All `Shell*` components map back to pure, decoupled Auto-Discovery models from `haad-mqtt-autodiscovery`. This means they adhere strictly to Home Assistant specification while shielding you from the underlying JSON formatting. 
+
+### 2. Built-in Prometheus Metrics
+When deploying daemons across multiple client laptops, observability is critical. `desktop-agent` natively instruments:
+- `desktop_mqtt_rx_total` / `desktop_mqtt_tx_total`
+- `desktop_mqtt_connection_status`
+- `desktop_command_executions_total` (tagged by `command_type` and `status`)
