@@ -6,3 +6,4 @@ logs
 .coverage
 haad.egg-info.env
 .env
+config_silver.py
