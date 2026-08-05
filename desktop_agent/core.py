@@ -14,44 +14,10 @@ from haad_mqtt_autodiscovery.entity import MQTTEntity, MQTTManagerProtocol
 from haad_mqtt_autodiscovery import MQTTDevice
 from desktop_agent.metrics import mqtt_rx_total, mqtt_tx_total, mqtt_connection_status
 from desktop_agent.log import setup_logging
+from desktop_agent.mqtt import DesktopMQTTClient
 
 _ACTIVE_AGENT: ContextVar[Optional["DesktopAgent"]] = ContextVar("_ACTIVE_AGENT", default=None)
 _LOGGER = logging.getLogger("desktop_agent")
-
-class DesktopMQTTManager(MQTTManagerProtocol):
-    def __init__(self, broker_host: str, broker_port: int, client: aiomqtt.Client):
-        self.broker_host = broker_host
-        self.broker_port = broker_port
-        self.client = client
-        self.entities: List[MQTTEntity] = []
-
-    async def register(self, entity: MQTTEntity):
-        self.entities.append(entity)
-        entity.bind_manager(self)
-
-    async def publish_discovery(self):
-        for entity in self.entities:
-            payload = entity.get_discovery_payload().to_json()
-            await self.client.publish(
-                topic=entity.config_topic,
-                payload=json.dumps(payload),
-                retain=True
-            )
-            mqtt_tx_total.inc()
-            # Subscribe to command topics
-            if hasattr(entity, 'command_topic') and hasattr(entity, 'handle_command'):
-                await self.client.subscribe(entity.command_topic)
-            # Subscribe to state topics for caching
-            if hasattr(entity, 'state_topic') and hasattr(entity, 'handle_state_sync'):
-                await self.client.subscribe(entity.state_topic)
-
-    async def set_state(self, entity: MQTTEntity, state: str) -> None:
-        await self.client.publish(topic=entity.state_topic, payload=state, retain=True)
-        mqtt_tx_total.inc()
-
-    async def set_attributes(self, entity: MQTTEntity, attributes: str) -> None:
-        await self.client.publish(topic=entity.json_attributes_topic, payload=attributes, retain=True)
-        mqtt_tx_total.inc()
 
 
 class DesktopAgent:
@@ -91,7 +57,7 @@ class DesktopAgent:
             suggested_area=area
         )
         
-        self.entities: List[MQTTEntity] = []
+        self.mqtt_client = DesktopMQTTClient(self.broker_host, self.broker_port, self.username, self.password)
         self._loop_task = None
         self._token = None
 
@@ -104,7 +70,7 @@ class DesktopAgent:
             _ACTIVE_AGENT.reset(self._token)
 
     def add(self, entity: MQTTEntity):
-        self.entities.append(entity)
+        self.mqtt_client.register(entity)
         _LOGGER.info(f"Registered entity: {entity.name} ({entity.unique_id})")
 
     async def run_async(self):
@@ -125,49 +91,7 @@ class DesktopAgent:
             
         _LOGGER.info(f"Prometheus metrics exposed at http://{local_ip}:{self.metrics_port}")
         
-        while True:
-            try:
-                async with aiomqtt.Client(
-                    hostname=self.broker_host, 
-                    port=self.broker_port, 
-                    username=self.username, 
-                    password=self.password
-                ) as client:
-                    _LOGGER.info("Connected to MQTT broker!")
-                    mqtt_connection_status.labels(broker=self.broker_host).set(1)
-                    manager = DesktopMQTTManager(self.broker_host, self.broker_port, client)
-                    
-                    for entity in self.entities:
-                        await manager.register(entity)
-
-                    await manager.publish_discovery()
-                    
-                    # Start polling tasks for all polling entities
-                    tasks = []
-                    for entity in self.entities:
-                        if hasattr(entity, "start_polling"):
-                            tasks.append(asyncio.create_task(entity.start_polling()))
-                    _LOGGER.info(f"All {len(self.entities)} entities registered and publishing!")
-
-                    async for message in client.messages:
-                        mqtt_rx_total.inc()
-                        topic = getattr(message.topic, "value", str(message.topic))
-                        payload = message.payload.decode() if isinstance(message.payload, bytes) else str(message.payload)
-                        _LOGGER.debug(f"RX: {topic} -> {payload}")
-                        
-                        # Route incoming command to the right entity
-                        for entity in self.entities:
-                            if hasattr(entity, 'command_topic') and topic == entity.command_topic:
-                                if hasattr(entity, 'handle_command'):
-                                    asyncio.create_task(entity.handle_command(payload))
-                            elif hasattr(entity, 'state_topic') and topic == entity.state_topic:
-                                if hasattr(entity, 'handle_state_sync'):
-                                    asyncio.create_task(entity.handle_state_sync(payload))
-                                    
-            except aiomqtt.MqttError as error:
-                mqtt_connection_status.labels(broker=self.broker_host).set(0)
-                _LOGGER.warning(f"MQTT Error: {error}. Reconnecting in 5 seconds...")
-                await asyncio.sleep(5)
+        await self.mqtt_client.connect_and_loop()
                 
     def run(self, log_level: int = logging.INFO):
         setup_logging(level=log_level)
