@@ -140,8 +140,7 @@ class DesktopAgent:
                     for entity in self.entities:
                         if hasattr(entity, "start_polling"):
                             tasks.append(asyncio.create_task(entity.start_polling()))
-                            
-                    _LOGGER.info("All entities registered and publishing!")
+                    _LOGGER.info(f"All {len(self.entities)} entities registered and publishing!")
 
                     async for message in client.messages:
                         mqtt_rx_total.inc()
