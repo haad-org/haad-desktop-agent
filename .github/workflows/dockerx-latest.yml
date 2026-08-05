@@ -35,12 +35,6 @@ jobs:
           path: haad-desktop-agent
           token: ${{ secrets.GH_PAT }}
 
-      - name: Build haad-desktop-agent
-        run: |
-          cd haad-desktop-agent
-          npm ci
-          npm run build
-
       # https://github.com/docker/setup-qemu-action
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
