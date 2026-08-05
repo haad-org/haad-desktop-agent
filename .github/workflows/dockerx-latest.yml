@@ -1,0 +1,111 @@
+name: Docker Image
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches:
+      - main
+    tags:
+      - "*.*.*"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  buildx:
+    runs-on: ubuntu-latest
+    #strategy:
+    #  fail-fast: false
+    #  max-parallel: 2
+    #  matrix:
+    #    # Not all for time waste reasons
+    #    platform: [ "linux/arm64", "linux/arm/v7", "linux/amd64" ]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: haad
+
+      - name: Checkout haad-admin-web
+        uses: actions/checkout@v4
+        with:
+          repository: haad-org/haad-desktop-agent
+          path: haad-desktop-agent
+          token: ${{ secrets.GH_PAT }}
+
+      - name: Setup Node.js for haad-desktop-agent
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'npm'
+          cache-dependency-path: 'haad-desktop-agent/package-lock.json'
+
+      - name: Build haad-desktop-agent
+        run: |
+          cd haad-desktop-agent
+          npm ci
+          npm run build
+
+      # https://github.com/docker/setup-qemu-action
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+      # https://github.com/docker/setup-buildx-action
+      - name: Set up Docker Buildx
+        id: buildx
+        uses: docker/setup-buildx-action@v4
+        #with:
+        #  install: true
+
+      - name: Cache Docker layers
+        uses: actions/cache@v6
+        id: cache
+        with:
+          path: /tmp/.buildx-cache
+          key: ${{ runner.os }}-buildx-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-buildx-
+
+      - name: Inspect builder
+        run: |
+          echo "Name:      ${{ steps.buildx.outputs.name }}"
+          echo "Endpoint:  ${{ steps.buildx.outputs.endpoint }}"
+          echo "Status:    ${{ steps.buildx.outputs.status }}"
+          echo "Flags:     ${{ steps.buildx.outputs.flags }}"
+          echo "Platforms: ${{ steps.buildx.outputs.platforms }}"
+
+      - name: Prepare
+        id: prepare
+        run: |
+          DOCKER_IMAGE=ghcr.io/${{ github.repository }}
+          # compare with support in base image: https://hub.docker.com/_/python
+          # orjson supports armv7 since 3.6.7, see https://github.com/ijl/orjson/releases/tag/3.6.7
+          # BUT "uv" (astral-sh/uv) does not support armv7, so we cannot build for armv7
+          DOCKER_PLATFORMS=linux/amd64,linux/arm64
+
+          VERSION=latest
+          TAGS="--tag ${DOCKER_IMAGE}:${VERSION}"
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            VERSION=${{ github.ref_name }}
+            TAGS="$TAGS --tag ${DOCKER_IMAGE}:${VERSION}"
+          fi
+
+          # Output variables properly for modern GitHub Actions
+          echo "docker_image=${DOCKER_IMAGE}" >> $GITHUB_OUTPUT
+          echo "version=${VERSION}" >> $GITHUB_OUTPUT
+          echo "buildx_args=--platform ${DOCKER_PLATFORMS} --build-arg VERSION=${VERSION} --build-arg BUILD_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ') --build-arg VCS_REF=${GITHUB_SHA::8} --cache-from type=local,src=/tmp/.buildx-cache --cache-to type=local,dest=/tmp/.buildx-cache ${TAGS} --file haad-desktop-agent/Dockerfile ." >> $GITHUB_OUTPUT
+
+      - name: Build
+        if: github.event_name == 'pull_request'
+        run: |
+          docker buildx build --output "type=image,push=false" ${{ steps.prepare.outputs.buildx_args }}
+
+      - name: Login to GitHub Container Registry
+        if: github.event_name == 'push'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build & Push
+        if: github.event_name == 'push'
+        run: |
+          docker buildx build --output "type=image,push=true" ${{ steps.prepare.outputs.buildx_args }}
