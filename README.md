@@ -56,10 +56,6 @@ from desktop_agent.components.shell import ShellButton, ShellSwitch, ShellNumber
 load_dotenv()
 
 with DesktopAgent(
-    broker_host=os.environ.get("MQTT_BROKER"),
-    broker_port=int(os.environ.get("MQTT_PORT", 1883)),
-    username=os.environ.get("MQTT_USER"),
-    password=os.environ.get("MQTT_PW"),
     device_name="MyWorkstation", 
     metrics_port=8000
 ) as agent:
@@ -100,7 +96,8 @@ desktop-agent run -c config.py
 ## ✨ Key Features
 
 ### 1. `haad-mqtt-autodiscovery` Abstraction
-All `Shell*` components map back to pure, decoupled Auto-Discovery models from `haad-mqtt-autodiscovery`. This means they adhere strictly to Home Assistant specification while shielding you from the underlying JSON formatting. 
+All `Shell*` components map back to pure, decoupled Auto-Discovery models from `haad-mqtt-autodiscovery`.
+This means they adhere strictly to Home Assistant specification while shielding you from the underlying JSON formatting. 
 
 ### 2. Built-in Prometheus Metrics
 When deploying daemons across multiple client laptops, observability is critical. `desktop-agent` natively instruments:

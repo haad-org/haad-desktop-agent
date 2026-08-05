@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import socket
+import os
 from typing import List, Optional
 import aiomqtt
 import json
@@ -56,19 +57,19 @@ class DesktopMQTTManager(MQTTManagerProtocol):
 class DesktopAgent:
     def __init__(
         self, 
-        broker_host: str, 
         device_name: str, 
-        broker_port: int = 1883, 
+        broker_host: Optional[str] = None, 
+        broker_port: Optional[int] = None, 
         metrics_port: int = 8000, 
         username: Optional[str] = None, 
         password: Optional[str] = None,
         area: Optional[str] = None
     ):
-        self.broker_host = broker_host
-        self.broker_port = broker_port
+        self.broker_host = broker_host or os.environ.get("MQTT_BROKER", "localhost")
+        self.broker_port = broker_port if broker_port is not None else int(os.environ.get("MQTT_PORT", 1883))
         self.metrics_port = metrics_port
-        self.username = username
-        self.password = password
+        self.username = username or os.environ.get("MQTT_USER")
+        self.password = password or os.environ.get("MQTT_PW")
         self.device_name = device_name
         self.area = area
         
