@@ -36,6 +36,7 @@ class ShellSwitch(PollingMixin, MQTTSwitch):
         self.command_off = command_off
         self.command_state = command_state
         self.poll_interval = poll_interval
+        self._warned_stderr = False
 
     async def update(self):
         process = await asyncio.create_subprocess_shell(
@@ -51,6 +52,9 @@ class ShellSwitch(PollingMixin, MQTTSwitch):
         result = stdout.decode().strip()
         if not result and process.returncode == 0:
             result = stderr.decode().strip()
+            if result and not self._warned_stderr:
+                self.logger.warning(f"Command '{self.command_state}' returned empty stdout but printed to stderr. Using stderr as fallback. This warning is only logged once.")
+                self._warned_stderr = True
         result = result.lower()
         if result == "true" or result == "on" or result == "yes" or result == "1":
             await self._publish_state("ON")
@@ -82,6 +86,7 @@ class ShellNumber(PollingMixin, MQTTNumber):
         self.poll_interval = poll_interval
         self.value_template = value_template
         self.command_template = command_template
+        self._warned_stderr = False
 
     async def update(self):
         process = await asyncio.create_subprocess_shell(
@@ -98,10 +103,13 @@ class ShellNumber(PollingMixin, MQTTNumber):
             out = stdout.decode().strip()
             if not out and process.returncode == 0:
                 out = stderr.decode().strip()
+                if out and not self._warned_stderr:
+                    self.logger.warning(f"Command '{self.command_state}' returned empty stdout but printed to stderr. Using stderr as fallback. This warning is only logged once.")
+                    self._warned_stderr = True
             val = float(out.replace(',', '.'))
             if self.value_template:
                 val = self.value_template(val)
-            await self._publish_state(str(val))
+            await self.set_state(val)
         except ValueError:
             pass
 
@@ -128,6 +136,7 @@ class ShellTextSensor(PollingMixin, MQTTText):
         self.command_state = command_state
         self.command_set = command_set
         self.poll_interval = poll_interval
+        self._warned_stderr = False
 
     async def update(self):
         process = await asyncio.create_subprocess_shell(
@@ -143,6 +152,9 @@ class ShellTextSensor(PollingMixin, MQTTText):
         result = stdout.decode().strip()
         if not result and process.returncode == 0:
             result = stderr.decode().strip()
+            if result and not self._warned_stderr:
+                self.logger.warning(f"Command '{self.command_state}' returned empty stdout but printed to stderr. Using stderr as fallback. This warning is only logged once.")
+                self._warned_stderr = True
         await self._publish_state(result)
 
     async def handle_command(self, payload: str):
@@ -161,6 +173,7 @@ class ShellSensor(PollingMixin, MQTTSensor):
         self.command = command
         self.poll_interval = poll_interval
         self.value_template = value_template
+        self._warned_stderr = False
 
     async def update(self):
         process = await asyncio.create_subprocess_shell(
@@ -176,6 +189,9 @@ class ShellSensor(PollingMixin, MQTTSensor):
         result = stdout.decode().strip()
         if not result and process.returncode == 0:
             result = stderr.decode().strip()
+            if result and not self._warned_stderr:
+                self.logger.warning(f"Command '{self.command}' returned empty stdout but printed to stderr. Using stderr as fallback. This warning is only logged once.")
+                self._warned_stderr = True
         if self.value_template:
             result = str(self.value_template(result))
         await self._publish_state(result)
