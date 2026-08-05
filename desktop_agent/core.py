@@ -65,6 +65,9 @@ class DesktopAgent:
         password: Optional[str] = None,
         area: Optional[str] = None
     ):
+        from dotenv import load_dotenv
+        load_dotenv()
+        
         self.broker_host = broker_host or os.environ.get("MQTT_BROKER", "localhost")
         self.broker_port = broker_port if broker_port is not None else int(os.environ.get("MQTT_PORT", 1883))
         self.metrics_port = metrics_port

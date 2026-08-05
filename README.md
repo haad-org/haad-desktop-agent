@@ -48,12 +48,8 @@ Define your desktop components inside a pure Python file using the `DesktopAgent
 
 ```python
 # config.py
-import os
-from dotenv import load_dotenv
 from desktop_agent import DesktopAgent
 from desktop_agent.components.shell import ShellButton, ShellSwitch, ShellNumber, ShellSensor
-
-load_dotenv()
 
 with DesktopAgent(
     device_name="MyWorkstation", 
