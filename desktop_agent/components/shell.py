@@ -6,15 +6,35 @@ from haad_mqtt_autodiscovery.entity.switch import MQTTSwitch
 from haad_mqtt_autodiscovery.entity.sensor import MQTTSensor
 from haad_mqtt_autodiscovery.entity.number import MQTTNumber
 from haad_mqtt_autodiscovery.entity.text import MQTTText
+from haad_mqtt_autodiscovery import MQTTDevice, EntityCategory
+from typing import Optional, Callable, Any, Union
 
 from desktop_agent.components import ComponentMixin
 from desktop_agent.components.polling import PollingMixin
 from desktop_agent.metrics import command_executions_total
 
 class ShellButton(ComponentMixin, MQTTButton):
-    def __init__(self, command: str, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+    def __init__(
+        self,
+        identifier: str,
+        name: str,
+        command: str,
+        namespace: str = None,
+        icon: str = None,
+        entity_picture: str = None,
+        device: MQTTDevice = None,
+        unique_id: str = None,
+        initial_state: str = None,
+        entity_category: EntityCategory = None,
+    ):
+        namespace, device = self._resolve_context(namespace, device)
+        super().__init__(
+            namespace, identifier, name,
+            icon=icon, entity_picture=entity_picture, device=device,
+            unique_id=unique_id, initial_state=initial_state, entity_category=entity_category
+        )
         self.command = command
+        self._register_with_agent()
 
     async def handle_command(self, payload: str):
         # Fire and forget the shell command
@@ -30,13 +50,34 @@ class ShellButton(ComponentMixin, MQTTButton):
 
 
 class ShellSwitch(PollingMixin, MQTTSwitch):
-    def __init__(self, command_on: str, command_off: str, command_state: str, poll_interval: float = 1.0, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+    def __init__(
+        self,
+        identifier: str,
+        name: str,
+        command_on: str,
+        command_off: str,
+        command_state: str,
+        poll_interval: float = 1.0,
+        namespace: str = None,
+        icon: str = None,
+        entity_picture: str = None,
+        device: MQTTDevice = None,
+        unique_id: str = None,
+        initial_state: Union[str, bool] = False,
+        entity_category: EntityCategory = None,
+    ):
+        namespace, device = self._resolve_context(namespace, device)
+        super().__init__(
+            namespace, identifier, name,
+            icon=icon, entity_picture=entity_picture, device=device,
+            unique_id=unique_id, initial_state=initial_state, entity_category=entity_category
+        )
         self.command_on = command_on
         self.command_off = command_off
         self.command_state = command_state
         self.poll_interval = poll_interval
         self._warned_stderr = False
+        self._register_with_agent()
 
     async def update(self):
         process = await asyncio.create_subprocess_shell(
@@ -79,14 +120,42 @@ class ShellSwitch(PollingMixin, MQTTSwitch):
 
 
 class ShellNumber(PollingMixin, MQTTNumber):
-    def __init__(self, command_state: str, command_set: str, poll_interval: float = 1.0, value_template=None, command_template=None, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+    def __init__(
+        self,
+        identifier: str,
+        name: str,
+        command_state: str,
+        command_set: str,
+        poll_interval: float = 1.0,
+        value_template: Callable[[float], float] = None,
+        command_template: Callable[[float], float] = None,
+        namespace: str = None,
+        device: MQTTDevice = None,
+        min_val: float = None,
+        max_val: float = None,
+        step: float = None,
+        mode: str = None,
+        unit_of_measurement: str = None,
+        icon: str = None,
+        entity_picture: str = None,
+        unique_id: str = None,
+        initial_state: float = None,
+        entity_category: EntityCategory = None,
+    ):
+        namespace, device = self._resolve_context(namespace, device)
+        super().__init__(
+            namespace, identifier, name,
+            device=device, min_val=min_val, max_val=max_val, step=step, mode=mode,
+            unit_of_measurement=unit_of_measurement, icon=icon, entity_picture=entity_picture,
+            unique_id=unique_id, initial_state=initial_state, entity_category=entity_category
+        )
         self.command_state = command_state
         self.command_set = command_set
         self.poll_interval = poll_interval
         self.value_template = value_template
         self.command_template = command_template
         self._warned_stderr = False
+        self._register_with_agent()
 
     async def update(self):
         process = await asyncio.create_subprocess_shell(
@@ -131,12 +200,29 @@ class ShellNumber(PollingMixin, MQTTNumber):
 
 
 class ShellTextSensor(PollingMixin, MQTTText):
-    def __init__(self, command_state: str, command_set: str, poll_interval: float = 1.0, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+    def __init__(
+        self,
+        identifier: str,
+        name: str,
+        command_state: str,
+        command_set: str,
+        poll_interval: float = 1.0,
+        namespace: str = None,
+        device: MQTTDevice = None,
+        unique_id: str = None,
+        entity_category: EntityCategory = None,
+        mode: str = "text"
+    ):
+        namespace, device = self._resolve_context(namespace, device)
+        super().__init__(
+            namespace, identifier, name,
+            device=device, unique_id=unique_id, entity_category=entity_category, mode=mode
+        )
         self.command_state = command_state
         self.command_set = command_set
         self.poll_interval = poll_interval
         self._warned_stderr = False
+        self._register_with_agent()
 
     async def update(self):
         process = await asyncio.create_subprocess_shell(
@@ -168,12 +254,33 @@ class ShellTextSensor(PollingMixin, MQTTText):
         await self._publish_state(payload)
 
 class ShellSensor(PollingMixin, MQTTSensor):
-    def __init__(self, command: str, poll_interval: float = 1.0, value_template=None, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+    def __init__(
+        self,
+        identifier: str,
+        name: str,
+        command: str,
+        poll_interval: float = 1.0,
+        value_template: Callable[[str], Any] = None,
+        namespace: str = None,
+        device: MQTTDevice = None,
+        device_class: str = None,
+        unit_of_measurement: str = None,
+        state_class: str = None,
+        icon: str = None,
+        entity_picture: str = None,
+        unique_id: str = None
+    ):
+        namespace, device = self._resolve_context(namespace, device)
+        super().__init__(
+            namespace, identifier, name,
+            device=device, device_class=device_class, unit_of_measurement=unit_of_measurement,
+            state_class=state_class, icon=icon, entity_picture=entity_picture, unique_id=unique_id
+        )
         self.command = command
         self.poll_interval = poll_interval
         self.value_template = value_template
         self._warned_stderr = False
+        self._register_with_agent()
 
     async def update(self):
         process = await asyncio.create_subprocess_shell(

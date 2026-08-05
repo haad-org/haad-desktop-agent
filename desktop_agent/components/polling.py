@@ -9,10 +9,6 @@ class PollingMixin(ComponentMixin):
     """
     
     poll_interval: float = 1.0
-    
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.logger = logging.getLogger(f"{self.__class__.__name__}.{getattr(self, 'identifier', 'unknown')}")
 
     async def update(self):
         """Override this method to fetch and update the state."""
