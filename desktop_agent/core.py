@@ -103,7 +103,7 @@ class DesktopAgent:
     async def run_async(self):
         banner = r"""haad-desktop-agent"""
         click.secho(banner, fg="cyan", bold=True)
-        _LOGGER.info(f"Starting desktop-agent for '{self.device_name}' connecting to {self.broker_host}:{self.broker_port}")
+        _LOGGER.info(f"Starting desktop-agent for '{self.device_name}' connecting to MQTT broker at: {self.broker_host}:{self.broker_port} ...")
         start_http_server(self.metrics_port)
         
         # Get local IP for nicer display
