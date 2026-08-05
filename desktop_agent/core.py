@@ -101,14 +101,7 @@ class DesktopAgent:
         _LOGGER.info(f"Registered entity: {entity.name} ({entity.unique_id})")
 
     async def run_async(self):
-        banner = r"""
-    ____            __    __                           ___                    __ 
-   / __ \___  _____/ /___/ /_____  ____        ____   /   |  ____ ____  ____/ /_
-  / / / / _ \/ ___/ __/ __  / __ \/ __ \______/ __ \ / /| | / __ `/ _ \/ __ \ __/
- / /_/ /  __(__  ) /_/ /_/ / /_/ / /_/ /_____/ /_/ // ___ |/ /_/ /  __/ / / / /_ 
-/_____/\___/____/\__/\__,_/\____/ .___/      \__,_//_/  |_|\__, /\___/_/ /_/\__/ 
-                               /_/                        /____/                 
-"""
+        banner = r"""haad-desktop-agent"""
         click.secho(banner, fg="cyan", bold=True)
         _LOGGER.info(f"Starting desktop-agent for '{self.device_name}' connecting to {self.broker_host}:{self.broker_port}")
         start_http_server(self.metrics_port)
@@ -170,8 +163,8 @@ class DesktopAgent:
                 _LOGGER.warning(f"MQTT Error: {error}. Reconnecting in 5 seconds...")
                 await asyncio.sleep(5)
                 
-    def run(self):
-        setup_logging(level=logging.INFO)
+    def run(self, log_level: int = logging.INFO):
+        setup_logging(level=log_level)
         asyncio.run(self.run_async())
 
 def get_active_agent() -> Optional[DesktopAgent]:

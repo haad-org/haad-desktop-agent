@@ -13,9 +13,11 @@ def main():
 
 @main.command()
 @click.option('-c', '--config', type=click.Path(exists=True, dir_okay=False), required=True, help="Path to configuration file")
-def run(config):
+@click.option('--log-level', type=click.Choice(['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'], case_sensitive=False), default='INFO', help="Set the logging level")
+def run(config, log_level):
     """Run the desktop agent using the provided config file"""
     config_path = os.path.abspath(config)
+    numeric_level = getattr(logging, log_level.upper())
 
     spec = importlib.util.spec_from_file_location("desktop_agent_config", config_path)
     module = importlib.util.module_from_spec(spec)
@@ -40,7 +42,7 @@ def run(config):
         click.echo("Did you forget to define 'with DesktopAgent(...) as agent:' ?")
         sys.exit(1)
 
-    agent.run()
+    agent.run(log_level=numeric_level)
 
 if __name__ == "__main__":
     main()
