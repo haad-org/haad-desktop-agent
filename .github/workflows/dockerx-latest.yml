@@ -35,13 +35,6 @@ jobs:
           path: haad-desktop-agent
           token: ${{ secrets.GH_PAT }}
 
-      - name: Setup Node.js for haad-desktop-agent
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22.x
-          cache: 'npm'
-          cache-dependency-path: 'haad-desktop-agent/package-lock.json'
-
       - name: Build haad-desktop-agent
         run: |
           cd haad-desktop-agent
