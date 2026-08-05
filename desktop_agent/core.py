@@ -33,14 +33,7 @@ class DesktopAgent:
         area: Optional[str] = None,
         namespace: Optional[str] = None
     ):
-        from dotenv import load_dotenv
-        load_dotenv()
-        
-        self.broker_host = broker_host or os.environ.get("MQTT_BROKER", "localhost")
-        self.broker_port = broker_port if broker_port is not None else int(os.environ.get("MQTT_PORT", 1883))
         self.metrics_port = metrics_port
-        self.username = username or os.environ.get("MQTT_USER")
-        self.password = password or os.environ.get("MQTT_PW")
         self.device_name = device_name
         self.area = area
         
@@ -58,9 +51,30 @@ class DesktopAgent:
             suggested_area=area
         )
         
-        self.mqtt_client = DesktopMQTTClient(self.broker_host, self.broker_port, self.username, self.password)
+        self.mqtt_client = self._create_mqtt_client(broker_host, broker_port, username, password)
+        
         self._loop_task = None
         self._token = None
+
+    def _create_mqtt_client(
+        self, 
+        broker_host: Optional[str], 
+        broker_port: Optional[int], 
+        username: Optional[str], 
+        password: Optional[str]
+    ) -> DesktopMQTTClient:
+        from dotenv import load_dotenv
+        load_dotenv()
+        
+        resolved_host = broker_host or os.environ.get("MQTT_BROKER", "localhost")
+        resolved_port = broker_port if broker_port is not None else int(os.environ.get("MQTT_PORT", 1883))
+        resolved_user = username or os.environ.get("MQTT_USER")
+        resolved_pass = password or os.environ.get("MQTT_PW")
+        
+        self.broker_host = resolved_host
+        self.broker_port = resolved_port
+        
+        return DesktopMQTTClient(resolved_host, resolved_port, resolved_user, resolved_pass)
 
     def __enter__(self):
         self._token = _ACTIVE_AGENT.set(self)
