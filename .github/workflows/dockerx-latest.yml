@@ -24,12 +24,12 @@ jobs:
     #    platform: [ "linux/arm64", "linux/arm/v7", "linux/amd64" ]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: haad
 
       - name: Checkout haad-admin-web
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: haad-org/haad-desktop-agent
           path: haad-desktop-agent
