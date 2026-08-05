@@ -15,6 +15,7 @@ from haad_mqtt_autodiscovery import MQTTDevice
 from desktop_agent.metrics import mqtt_rx_total, mqtt_tx_total, mqtt_connection_status
 from desktop_agent.log import setup_logging
 from desktop_agent.mqtt import DesktopMQTTClient
+from desktop_agent.utils import get_local_ip
 
 _ACTIVE_AGENT: ContextVar[Optional["DesktopAgent"]] = ContextVar("_ACTIVE_AGENT", default=None)
 _LOGGER = logging.getLogger("desktop_agent")
@@ -79,16 +80,7 @@ class DesktopAgent:
         _LOGGER.info(f"Starting desktop-agent for '{self.device_name}' connecting to MQTT broker at: {self.broker_host}:{self.broker_port} ...")
         start_http_server(self.metrics_port)
         
-        # Get local IP for nicer display
-        local_ip = "127.0.0.1"
-        try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            s.connect(("8.8.8.8", 80))
-            local_ip = s.getsockname()[0]
-            s.close()
-        except Exception:
-            pass
-            
+        local_ip = get_local_ip()
         _LOGGER.info(f"Prometheus metrics exposed at http://{local_ip}:{self.metrics_port}")
         
         await self.mqtt_client.connect_and_loop()
