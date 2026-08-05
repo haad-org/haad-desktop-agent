@@ -36,7 +36,7 @@ jobs:
           token: ${{ secrets.GH_PAT }}
 
       - name: Setup Node.js for haad-desktop-agent
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22.x
           cache: 'npm'
