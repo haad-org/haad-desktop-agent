@@ -48,7 +48,10 @@ class ShellSwitch(PollingMixin, MQTTSwitch):
             command_executions_total.labels(command_type="switch_state", status=status).inc()
             return
         command_executions_total.labels(command_type="switch_state", status=status).inc()
-        result = stdout.decode().strip().lower()
+        result = stdout.decode().strip()
+        if not result and process.returncode == 0:
+            result = stderr.decode().strip()
+        result = result.lower()
         if result == "true" or result == "on" or result == "yes" or result == "1":
             await self._publish_state("ON")
         else:
@@ -92,7 +95,10 @@ class ShellNumber(PollingMixin, MQTTNumber):
             return
         command_executions_total.labels(command_type="number_state", status=status).inc()
         try:
-            val = float(stdout.decode().strip().replace(',', '.'))
+            out = stdout.decode().strip()
+            if not out and process.returncode == 0:
+                out = stderr.decode().strip()
+            val = float(out.replace(',', '.'))
             if self.value_template:
                 val = self.value_template(val)
             await self._publish_state(str(val))
@@ -134,7 +140,10 @@ class ShellTextSensor(PollingMixin, MQTTText):
             command_executions_total.labels(command_type="text_state", status=status).inc()
             return
         command_executions_total.labels(command_type="text_state", status=status).inc()
-        await self._publish_state(stdout.decode().strip())
+        result = stdout.decode().strip()
+        if not result and process.returncode == 0:
+            result = stderr.decode().strip()
+        await self._publish_state(result)
 
     async def handle_command(self, payload: str):
         cmd = self.command_set.replace("{value}", payload)
@@ -165,6 +174,8 @@ class ShellSensor(PollingMixin, MQTTSensor):
             return
         command_executions_total.labels(command_type="sensor", status=status).inc()
         result = stdout.decode().strip()
+        if not result and process.returncode == 0:
+            result = stderr.decode().strip()
         if self.value_template:
             result = str(self.value_template(result))
         await self._publish_state(result)
