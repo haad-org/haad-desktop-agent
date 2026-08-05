@@ -4,4 +4,4 @@ logs
 **/__pycache__/
 .idea
 .coverage
-haad.egg-info
+haad.egg-info.env
