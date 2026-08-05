@@ -7,8 +7,11 @@ class ComponentMixin:
     """
     def __init__(self, *args, **kwargs):
         agent = get_active_agent()
-        if agent and "device" not in kwargs:
-            kwargs["device"] = agent.device
+        if agent:
+            if "device" not in kwargs:
+                kwargs["device"] = agent.device
+            if "namespace" not in kwargs:
+                kwargs["namespace"] = agent.namespace
             
         super().__init__(*args, **kwargs)
         

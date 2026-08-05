@@ -58,13 +58,13 @@ with DesktopAgent(
 
     # Automatically fires this shell command when pressed in Home Assistant
     ShellButton(
-        namespace="my_pc", identifier="media_play", name="Media Play",
+        identifier="media_play", name="Media Play",
         icon="mdi:play", command="system-control media play"
     )
     
     # Exposes a bidirectional Switch to HA, polling state locally
     ShellSwitch(
-        namespace="my_pc", identifier="displays_awake", name="Displays Awake",
+        identifier="displays_awake", name="Displays Awake",
         icon="mdi:monitor-screenshot", poll_interval=1.0,
         command_on="system-control display wakeup",
         command_off="system-control display sleep",
@@ -73,7 +73,7 @@ with DesktopAgent(
 
     # Exposes a read-only text sensor polling the current audio sink
     ShellSensor(
-        namespace="my_pc", identifier="active_sink", name="Active Audio Sink",
+        identifier="active_sink", name="Active Audio Sink",
         icon="mdi:headphones", poll_interval=5.0,
         command="system-control audio sink active -c description"
     )

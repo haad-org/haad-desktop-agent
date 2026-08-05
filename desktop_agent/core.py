@@ -63,7 +63,8 @@ class DesktopAgent:
         metrics_port: int = 8000, 
         username: Optional[str] = None, 
         password: Optional[str] = None,
-        area: Optional[str] = None
+        area: Optional[str] = None,
+        namespace: Optional[str] = None
     ):
         from dotenv import load_dotenv
         load_dotenv()
@@ -79,6 +80,8 @@ class DesktopAgent:
         # Ensure a clean slug for the device ID so it doesn't duplicate
         slug = re.sub(r'[\s\-]+', '_', device_name.lower())
         slug = re.sub(r'[^a-z0-9_]', '', slug)
+        
+        self.namespace = namespace if namespace is not None else slug
         
         self.device = MQTTDevice(
             identifiers=[f"desktop_agent_{slug}"],
