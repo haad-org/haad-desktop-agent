@@ -59,24 +59,44 @@ with DesktopAgent(
     # Automatically fires this shell command when pressed in Home Assistant
     ShellButton(
         identifier="media_play", name="Media Play",
-        icon="mdi:play", command="system-control media play"
+        icon="mdi:play", command="sysctrl media play"
     )
     
     # Exposes a bidirectional Switch to HA, polling state locally
     ShellSwitch(
         identifier="displays_awake", name="Displays Awake",
         icon="mdi:monitor-screenshot", poll_interval=1.0,
-        command_on="system-control display wakeup",
-        command_off="system-control display sleep",
-        command_state="system-control display awake | grep -q 'yes' && echo true || echo false"
+        command_on="sysctrl display wakeup",
+        command_off="sysctrl display sleep",
+        command_state="sysctrl display awake"
     )
 
     # Exposes a read-only text sensor polling the current audio sink
     ShellSensor(
         identifier="active_sink", name="Active Audio Sink",
         icon="mdi:headphones", poll_interval=5.0,
-        command="system-control audio sink active -c description"
+        command="sysctrl audio sink active -c description"
     )
+```
+
+Commands are split like a shell does, but **never run through one**: pipes, `&&`, `;` and
+redirects are rejected when the config loads, and `{value}` of a number or text entity is always a
+single argument. A switch is on when the command prints one of `state_on` (default `true`, `on`,
+`yes`, `1`), so a `| grep` is not needed.
+
+#### Streaming instead of polling
+
+If the command can stream (`--watch` of [system-control](https://github.com/markusressel/system-control)),
+pass `watch=True`. The command is started once with `--watch` appended and every line it prints is a
+new state, so changes arrive at once and nothing is spawned per update. The command is polled only
+while the stream is down, and the stream is restarted with a backoff.
+
+```python
+ShellNumber(
+    identifier="volume", name="Volume", unit_of_measurement="%",
+    command_state="sysctrl audio volume", command_set="sysctrl audio volume set {value}",
+    watch=True,
+)
 ```
 
 ### 4. Bootstrapping via CLI

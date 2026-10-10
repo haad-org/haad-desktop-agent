@@ -1,7 +1,10 @@
 import asyncio
-import os
-from typing import Callable, Any, Union
+import time
+from typing import Callable, Any, Sequence, Union
 
+from desktop_agent.commands import (
+    CommandResult, parse_command, run_command, stream_lines, with_value,
+)
 from desktop_agent.components import ComponentMixin
 from desktop_agent.components.polling import PollingMixin
 from desktop_agent.metrics import command_executions_total
@@ -12,13 +15,97 @@ from haad_mqtt_autodiscovery.entity.sensor import MQTTSensor
 from haad_mqtt_autodiscovery.entity.switch import MQTTSwitch
 from haad_mqtt_autodiscovery.entity.text import MQTTText
 
+DEFAULT_ON_VALUES = ("true", "on", "yes", "1")
 
-class ShellButton(ComponentMixin, MQTTButton):
+# a stream that ends is started again, after this long (doubling up to the maximum)
+STREAM_RESTART_DELAY = 1.0
+STREAM_MAX_RESTART_DELAY = 30.0
+# a stream that lived this long is considered healthy, the next restart is quick again
+STREAM_HEALTHY_AFTER = 60.0
+
+
+class ShellCommandMixin:
+    """Running commands of an entity, with metrics and logging."""
+
+    async def _run(self, argv: list[str], command_type: str) -> CommandResult:
+        result = await run_command(argv)
+        status = "success" if result.ok else "error"
+        command_executions_total.labels(command_type=command_type, status=status).inc()
+        if not result.ok:
+            self.logger.error(f"Command failed (code {result.returncode}): {argv}\n{result.stderr.strip()}")  # type: ignore[attr-defined]
+        return result
+
+
+class ShellStateMixin(ShellCommandMixin, PollingMixin):
+    """
+    Entities whose state is the output of a command.
+
+    The state is polled every poll_interval. With watch=True the command is started once with
+    --watch appended and every line it prints is a new state: updates arrive immediately and
+    nothing is spawned per update. Polling is only used for the time a stream is down.
+    """
+
+    command_state: list[str]
+    watch: bool = False
+    state_command_type: str = "state"
+
+    async def _apply_state(self, text: str) -> None:
+        raise NotImplementedError
+
+    async def update(self):
+        result = await self._run(self.command_state, self.state_command_type)
+        if not result.ok:
+            return
+        text = result.text
+        if not result.stdout.strip() and text and not getattr(self, "_warned_stderr", False):
+            self.logger.warning(  # type: ignore[attr-defined]
+                f"Command {self.command_state} returned empty stdout but printed to stderr. "
+                "Using stderr as fallback. This warning is only logged once."
+            )
+            self._warned_stderr = True
+        await self._apply_state(text)
+
+    async def start_polling(self):
+        if not self.watch:
+            await super().start_polling()
+            return
+        await self._watch_forever()
+
+    async def _watch_forever(self):
+        argv = [*self.command_state, "--watch"]
+        delay = STREAM_RESTART_DELAY
+        while True:
+            started = time.monotonic()
+            try:
+                async with stream_lines(argv) as lines:
+                    async for line in lines:
+                        try:
+                            await self._apply_state(line.strip())
+                        except Exception as e:
+                            self.logger.error(f"Error applying state {line!r}: {e}", exc_info=True)  # type: ignore[attr-defined]
+            except OSError as e:
+                self.logger.error(f"Could not start {argv}: {e}")  # type: ignore[attr-defined]
+
+            if time.monotonic() - started > STREAM_HEALTHY_AFTER:
+                delay = STREAM_RESTART_DELAY
+            self.logger.warning(f"Stream {argv} ended, restarting in {delay:.0f}s")  # type: ignore[attr-defined]
+            command_executions_total.labels(command_type=f"{self.state_command_type}_stream", status="restart").inc()
+
+            # do not show a stale value while there is no stream
+            try:
+                await self.update()
+            except Exception as e:
+                self.logger.error(f"Error updating entity: {e}", exc_info=True)  # type: ignore[attr-defined]
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, STREAM_MAX_RESTART_DELAY)
+
+
+class ShellButton(ShellCommandMixin, ComponentMixin, MQTTButton):
     def __init__(
         self,
         identifier: str,
         name: str,
-        command: str,
+        command: str | Sequence[str],
         namespace: str | None = None,
         icon: str | None = None,
         entity_picture: str | None = None,
@@ -33,31 +120,27 @@ class ShellButton(ComponentMixin, MQTTButton):
             icon=icon, entity_picture=entity_picture, device=device,
             unique_id=unique_id, initial_state=initial_state, entity_category=entity_category
         )
-        self.command = command
+        self.command = parse_command(command)
         self._register_with_agent()
 
     async def handle_command(self, payload: str):
-        # Fire and forget the shell command
-        asyncio.create_task(self._run_command(self.command))
-
-    async def _run_command(self, cmd: str):
-        process = await asyncio.create_subprocess_shell(cmd, env=os.environ.copy(), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-        _, stderr = await process.communicate()
-        status = "success" if process.returncode == 0 else "error"
-        if status == "error":
-            self.logger.error(f"Command failed (code {process.returncode}): {cmd}\n{stderr.decode().strip()}")
-        command_executions_total.labels(command_type="button", status=status).inc()
+        # Fire and forget the command
+        asyncio.create_task(self._run(self.command, "button"))
 
 
-class ShellSwitch(PollingMixin, MQTTSwitch):
+class ShellSwitch(ShellStateMixin, MQTTSwitch):
+    state_command_type = "switch_state"
+
     def __init__(
         self,
         identifier: str,
         name: str,
-        command_on: str,
-        command_off: str,
-        command_state: str,
+        command_on: str | Sequence[str],
+        command_off: str | Sequence[str],
+        command_state: str | Sequence[str],
         poll_interval: float = 1.0,
+        watch: bool = False,
+        state_on: Sequence[str] = DEFAULT_ON_VALUES,
         namespace: str | None = None,
         icon: str | None = None,
         entity_picture: str | None = None,
@@ -72,61 +155,35 @@ class ShellSwitch(PollingMixin, MQTTSwitch):
             icon=icon, entity_picture=entity_picture, device=device,
             unique_id=unique_id, initial_state=initial_state, entity_category=entity_category
         )
-        self.command_on = command_on
-        self.command_off = command_off
-        self.command_state = command_state
+        self.command_on = parse_command(command_on)
+        self.command_off = parse_command(command_off)
+        self.command_state = parse_command(command_state)
         self.poll_interval = poll_interval
+        self.watch = watch
+        self.state_on = tuple(v.lower() for v in state_on)
         self._warned_stderr = False
         self._register_with_agent()
 
-    async def update(self):
-        process = await asyncio.create_subprocess_shell(
-            self.command_state, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=os.environ.copy()
-        )
-        stdout, stderr = await process.communicate()
-        status = "success" if process.returncode == 0 else "error"
-        if status == "error":
-            self.logger.error(f"State command failed (code {process.returncode}): {self.command_state}\n{stderr.decode().strip()}")
-            command_executions_total.labels(command_type="switch_state", status=status).inc()
-            return
-        command_executions_total.labels(command_type="switch_state", status=status).inc()
-        result = stdout.decode().strip()
-        if not result and process.returncode == 0:
-            result = stderr.decode().strip()
-            if result and not self._warned_stderr:
-                self.logger.warning(f"Command '{self.command_state}' returned empty stdout but printed to stderr. Using stderr as fallback. This warning is only logged once.")
-                self._warned_stderr = True
-        result = result.lower()
-        if result == "true" or result == "on" or result == "yes" or result == "1":
-            await self._publish_state("ON")
-        else:
-            await self._publish_state("OFF")
+    async def _apply_state(self, text: str) -> None:
+        await self._publish_state("ON" if text.strip().lower() in self.state_on else "OFF")
 
     async def handle_command(self, payload: str):
-        if payload.upper() == "ON":
-            await self._run_command(self.command_on)
-            await self._publish_state("ON")
-        else:
-            await self._run_command(self.command_off)
-            await self._publish_state("OFF")
-
-    async def _run_command(self, cmd: str):
-        process = await asyncio.create_subprocess_shell(cmd, env=os.environ.copy(), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-        _, stderr = await process.communicate()
-        status = "success" if process.returncode == 0 else "error"
-        if status == "error":
-            self.logger.error(f"Command failed (code {process.returncode}): {cmd}\n{stderr.decode().strip()}")
-        command_executions_total.labels(command_type="switch_set", status=status).inc()
+        on = payload.upper() == "ON"
+        await self._run(self.command_on if on else self.command_off, "switch_set")
+        await self._publish_state("ON" if on else "OFF")
 
 
-class ShellNumber(PollingMixin, MQTTNumber):
+class ShellNumber(ShellStateMixin, MQTTNumber):
+    state_command_type = "number_state"
+
     def __init__(
         self,
         identifier: str,
         name: str,
-        command_state: str,
-        command_set: str,
+        command_state: str | Sequence[str],
+        command_set: str | Sequence[str],
         poll_interval: float = 1.0,
+        watch: bool = False,
         value_template: Callable[[float], float] = None,
         command_template: Callable[[float], float] = None,
         namespace: str = None,
@@ -149,64 +206,50 @@ class ShellNumber(PollingMixin, MQTTNumber):
             unit_of_measurement=unit_of_measurement, icon=icon, entity_picture=entity_picture,
             unique_id=unique_id, initial_state=initial_state, entity_category=entity_category
         )
-        self.command_state = command_state
-        self.command_set = command_set
+        self.command_state = parse_command(command_state)
+        self.command_set = parse_command(command_set)
         self.poll_interval = poll_interval
+        self.watch = watch
         self.value_template = value_template
         self.command_template = command_template
         self._warned_stderr = False
         self._register_with_agent()
 
-    async def update(self):
-        process = await asyncio.create_subprocess_shell(
-            self.command_state, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=os.environ.copy()
-        )
-        stdout, stderr = await process.communicate()
-        status = "success" if process.returncode == 0 else "error"
-        if status == "error":
-            self.logger.error(f"State command failed (code {process.returncode}): {self.command_state}\n{stderr.decode().strip()}")
-            command_executions_total.labels(command_type="number_state", status=status).inc()
-            return
-        command_executions_total.labels(command_type="number_state", status=status).inc()
+    async def _apply_state(self, text: str) -> None:
         try:
-            out = stdout.decode().strip()
-            if not out and process.returncode == 0:
-                out = stderr.decode().strip()
-                if out and not self._warned_stderr:
-                    self.logger.warning(f"Command '{self.command_state}' returned empty stdout but printed to stderr. Using stderr as fallback. This warning is only logged once.")
-                    self._warned_stderr = True
-            val = float(out.replace(',', '.'))
-            if self.value_template:
-                val = self.value_template(val)
-            await self.set_state(val)
+            val = float(text.replace(",", "."))
         except ValueError:
-            pass
+            # e.g. an empty line when there is nothing to report
+            return
+        if self.value_template:
+            val = self.value_template(val)
+        await self.set_state(val)
 
     async def handle_command(self, payload: str):
-        val_str = payload
+        # a number is the only thing that may become part of a command
+        try:
+            value = float(payload)
+        except ValueError:
+            self.logger.error(f"Ignoring non numeric value {payload!r}")
+            return
         if self.command_template:
-            try:
-                val_str = str(self.command_template(float(payload)))
-            except ValueError:
-                pass
-        cmd = self.command_set.replace("{value}", val_str)
-        process = await asyncio.create_subprocess_shell(cmd, env=os.environ.copy(), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-        _, stderr = await process.communicate()
-        status = "success" if process.returncode == 0 else "error"
-        if status == "error":
-            self.logger.error(f"Command failed (code {process.returncode}): {cmd}\n{stderr.decode().strip()}")
-        command_executions_total.labels(command_type="number_set", status=status).inc()
+            value = self.command_template(value)
+
+        await self._run(with_value(self.command_set, str(value)), "number_set")
         await self._publish_state(payload)
 
 
-class ShellTextSensor(PollingMixin, MQTTText):
+class ShellTextSensor(ShellStateMixin, MQTTText):
+    state_command_type = "text_state"
+
     def __init__(
         self,
         identifier: str,
         name: str,
-        command_state: str,
-        command_set: str,
+        command_state: str | Sequence[str],
+        command_set: str | Sequence[str],
         poll_interval: float = 1.0,
+        watch: bool = False,
         namespace: str | None = None,
         device: MQTTDevice | None = None,
         unique_id: str | None = None,
@@ -218,49 +261,32 @@ class ShellTextSensor(PollingMixin, MQTTText):
             namespace, identifier, name,
             device=device, unique_id=unique_id, entity_category=entity_category, mode=mode
         )
-        self.command_state = command_state
-        self.command_set = command_set
+        self.command_state = parse_command(command_state)
+        self.command_set = parse_command(command_set)
         self.poll_interval = poll_interval
+        self.watch = watch
         self._warned_stderr = False
         self._register_with_agent()
 
-    async def update(self):
-        process = await asyncio.create_subprocess_shell(
-            self.command_state, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=os.environ.copy()
-        )
-        stdout, stderr = await process.communicate()
-        status = "success" if process.returncode == 0 else "error"
-        if status == "error":
-            self.logger.error(f"State command failed (code {process.returncode}): {self.command_state}\n{stderr.decode().strip()}")
-            command_executions_total.labels(command_type="text_state", status=status).inc()
-            return
-        command_executions_total.labels(command_type="text_state", status=status).inc()
-        result = stdout.decode().strip()
-        if not result and process.returncode == 0:
-            result = stderr.decode().strip()
-            if result and not self._warned_stderr:
-                self.logger.warning(f"Command '{self.command_state}' returned empty stdout but printed to stderr. Using stderr as fallback. This warning is only logged once.")
-                self._warned_stderr = True
-        await self._publish_state(result)
+    async def _apply_state(self, text: str) -> None:
+        await self._publish_state(text)
 
     async def handle_command(self, payload: str):
-        cmd = self.command_set.replace("{value}", payload)
-        process = await asyncio.create_subprocess_shell(cmd, env=os.environ.copy(), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-        _, stderr = await process.communicate()
-        status = "success" if process.returncode == 0 else "error"
-        if status == "error":
-            self.logger.error(f"Command failed (code {process.returncode}): {cmd}\n{stderr.decode().strip()}")
-        command_executions_total.labels(command_type="text_set", status=status).inc()
+        # the text is one argument, whatever it contains
+        await self._run(with_value(self.command_set, payload), "text_set")
         await self._publish_state(payload)
 
 
-class ShellSensor(PollingMixin, MQTTSensor):
+class ShellSensor(ShellStateMixin, MQTTSensor):
+    state_command_type = "sensor"
+
     def __init__(
         self,
         identifier: str,
         name: str,
-        command: str,
+        command: str | Sequence[str],
         poll_interval: float = 1.0,
+        watch: bool = False,
         value_template: Callable[[str], Any] | None = None,
         namespace: str | None = None,
         device: MQTTDevice | None = None,
@@ -277,29 +303,14 @@ class ShellSensor(PollingMixin, MQTTSensor):
             device=device, device_class=device_class, unit_of_measurement=unit_of_measurement,
             state_class=state_class, icon=icon, entity_picture=entity_picture, unique_id=unique_id
         )
-        self.command = command
+        self.command_state = parse_command(command)
         self.poll_interval = poll_interval
+        self.watch = watch
         self.value_template = value_template
         self._warned_stderr = False
         self._register_with_agent()
 
-    async def update(self):
-        process = await asyncio.create_subprocess_shell(
-            self.command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=os.environ.copy()
-        )
-        stdout, stderr = await process.communicate()
-        status = "success" if process.returncode == 0 else "error"
-        if status == "error":
-            self.logger.error(f"State command failed (code {process.returncode}): {self.command}\n{stderr.decode().strip()}")
-            command_executions_total.labels(command_type="sensor", status=status).inc()
-            return
-        command_executions_total.labels(command_type="sensor", status=status).inc()
-        result = stdout.decode().strip()
-        if not result and process.returncode == 0:
-            result = stderr.decode().strip()
-            if result and not self._warned_stderr:
-                self.logger.warning(f"Command '{self.command}' returned empty stdout but printed to stderr. Using stderr as fallback. This warning is only logged once.")
-                self._warned_stderr = True
+    async def _apply_state(self, text: str) -> None:
         if self.value_template:
-            result = str(self.value_template(result))
-        await self._publish_state(result)
+            text = str(self.value_template(text))
+        await self._publish_state(text)

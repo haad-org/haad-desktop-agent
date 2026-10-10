@@ -1,0 +1,68 @@
+import asyncio
+import logging
+import sys
+
+from desktop_agent.components import shell
+from desktop_agent.components.shell import ShellStateMixin
+
+
+class FakeEntity(ShellStateMixin):
+    """The state handling of the shell components, without MQTT."""
+
+    logger = logging.getLogger("test")
+
+    def __init__(self, command_state, watch):
+        self.command_state = command_state
+        self.watch = watch
+        self.poll_interval = 0.05
+        self.applied = []
+
+    async def _apply_state(self, text):
+        self.applied.append(text)
+
+
+def test_update_applies_the_output():
+    entity = FakeEntity([sys.executable, "-c", "print(' 42 ')"], watch=False)
+    asyncio.run(entity.update())
+    assert entity.applied == ["42"]
+
+
+def test_failed_command_changes_nothing():
+    entity = FakeEntity([sys.executable, "-c", "import sys; sys.exit(1)"], watch=False)
+    asyncio.run(entity.update())
+    assert entity.applied == []
+
+
+def test_watch_applies_every_line_of_the_stream():
+    # the fake appends --watch, which python would take as its own option: use a script
+    script = "import sys\nassert sys.argv[1:] == ['--watch']\nprint('a')\nprint('b', flush=True)"
+    entity = FakeEntity([sys.executable, "-c", script], watch=True)
+
+    async def run():
+        task = asyncio.create_task(entity.start_polling())
+        for _ in range(100):
+            if len(entity.applied) >= 2:
+                break
+            await asyncio.sleep(0.05)
+        task.cancel()
+
+    asyncio.run(run())
+    assert entity.applied[:2] == ["a", "b"]
+
+
+def test_watch_restarts_a_stream_that_ended(monkeypatch):
+    monkeypatch.setattr(shell, "STREAM_RESTART_DELAY", 0.05)
+    entity = FakeEntity([sys.executable, "-c", "print('x', flush=True)"], watch=True)
+
+    async def run():
+        task = asyncio.create_task(entity.start_polling())
+        for _ in range(100):
+            if len(entity.applied) >= 4:
+                break
+            await asyncio.sleep(0.05)
+        task.cancel()
+
+    asyncio.run(run())
+    # every restart is a stream line and a poll in between, so the value never goes stale
+    assert len(entity.applied) >= 4
+    assert set(entity.applied) == {"x"}

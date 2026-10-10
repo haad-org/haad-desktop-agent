@@ -40,7 +40,11 @@ The system provides several core `Shell*` components bridging `haad-mqtt-autodis
 - `ShellSensor`: Read-only text or numeric polling sensors.
 - `ShellNumber`: Read-write value tracking.
 
-All components execute asynchronously via `asyncio.create_subprocess_shell` to ensure the core event loop never blocks during complex Bash command evaluation (e.g. tracking `system-control media status`).
+All commands run asynchronously via `asyncio.create_subprocess_exec` (`desktop_agent/commands.py`): no shell, a timeout (10s, then the process is killed), and `{value}` is always one argument. Pipes and other shell syntax are rejected at config load.
+
+State entities (`ShellStateMixin`) either poll `command_state` or, with `watch=True`, keep `<command> --watch` running and apply every output line. A stream that ends is restarted with a backoff (1s..30s) and polled once in between. Prefer `sysctrl` (C client, about 1 ms) over `system-control` in commands.
+
+Tests: `.venv/bin/python -m pytest`.
 
 ### 4. Observability
 

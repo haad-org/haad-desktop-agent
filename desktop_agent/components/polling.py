@@ -1,4 +1,5 @@
 import asyncio
+import random
 
 from desktop_agent.components import ComponentMixin
 
@@ -16,6 +17,11 @@ class PollingMixin(ComponentMixin):
         pass
 
     async def start_polling(self):
+        # spread the entities over the interval instead of starting all commands at once
+        await asyncio.sleep(random.uniform(0, self.poll_interval))
+        await self._poll_forever()
+
+    async def _poll_forever(self):
         while True:
             try:
                 await self.update()
