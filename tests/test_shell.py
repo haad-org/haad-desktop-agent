@@ -66,3 +66,25 @@ def test_watch_restarts_a_stream_that_ended(monkeypatch):
     # every restart is a stream line and a poll in between, so the value never goes stale
     assert len(entity.applied) >= 4
     assert set(entity.applied) == {"x"}
+
+
+def test_restart_delay_is_spread(monkeypatch):
+    sleeps = []
+
+    async def fake_sleep(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) >= 20:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(shell.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(shell, "STREAM_RESTART_DELAY", 1.0)
+    monkeypatch.setattr(shell, "STREAM_MAX_RESTART_DELAY", 1.0)
+    entity = FakeEntity([sys.executable, "-c", "pass"], watch=True)
+
+    try:
+        asyncio.run(entity.start_polling())
+    except asyncio.CancelledError:
+        pass
+
+    assert all(1.0 <= s <= 1.5 for s in sleeps), sleeps
+    assert len(set(sleeps)) > 1, "no jitter"

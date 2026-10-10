@@ -1,4 +1,5 @@
 import asyncio
+import random
 import time
 from typing import Callable, Any, Sequence, Union
 
@@ -20,6 +21,8 @@ DEFAULT_ON_VALUES = ("true", "on", "yes", "1")
 # a stream that ends is started again, after this long (doubling up to the maximum)
 STREAM_RESTART_DELAY = 1.0
 STREAM_MAX_RESTART_DELAY = 30.0
+# the delay is lengthened by up to this fraction, randomly
+STREAM_RESTART_JITTER = 0.5
 # a stream that lived this long is considered healthy, the next restart is quick again
 STREAM_HEALTHY_AFTER = 60.0
 
@@ -96,7 +99,8 @@ class ShellStateMixin(ShellCommandMixin, PollingMixin):
                 await self.update()
             except Exception as e:
                 self.logger.error(f"Error updating entity: {e}", exc_info=True)  # type: ignore[attr-defined]
-            await asyncio.sleep(delay)
+            # all streams end together when the daemon restarts: do not start them together again
+            await asyncio.sleep(delay * random.uniform(1.0, 1.0 + STREAM_RESTART_JITTER))
             delay = min(delay * 2, STREAM_MAX_RESTART_DELAY)
 
 
