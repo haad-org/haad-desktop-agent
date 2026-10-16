@@ -44,6 +44,8 @@ All commands run asynchronously via `asyncio.create_subprocess_exec` (`desktop_a
 
 State entities (`ShellStateMixin`) either poll `command_state` or, with `watch=True`, keep `<command> --watch` running and apply every output line. A stream that ends is restarted with a backoff (1s..30s) and polled once in between. Prefer `sysctrl` (C client, about 1 ms) over `system-control` in commands.
 
+`InputActivitySensor` (`desktop_agent/components/input.py`) is a binary sensor that is ON while the keyboard or a mouse is used, until there was no input for `idle_timeout` seconds. It reads the event devices of `/proc/bus/input/devices` with a `mouse` or `leds` handler (so not power buttons or headphone media keys) directly, so the user must be in the `input` group, and only publishes the changes between active and idle.
+
 Tests: `.venv/bin/python -m pytest`.
 
 ### 4. Observability
