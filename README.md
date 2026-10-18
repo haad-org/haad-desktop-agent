@@ -23,13 +23,27 @@ Setting up `desktop-agent` is as simple as installing any standard Python CLI ap
 
 ### 1. Installation
 
-Initialize your project and install `desktop-agent` (using a tool like `uv`):
+desktop-agent and its dependency `haad-mqtt-autodiscovery` are private repositories for now, so they are installed
+from GitHub via SSH (your SSH key needs access to both). Install the CLI with `uv`:
 
 ```bash
-uv init
-# Add the desktop-agent repository
-uv add git+https://github.com/markusressel/desktop-agent.git
+uv tool install --no-sources git+ssh://git@github.com/haad-org/haad-desktop-agent.git
 ```
+
+`--no-sources` is required: without it, uv looks for `haad-mqtt-autodiscovery` next to the repository, where it lives
+during development. Upgrade with `uv tool upgrade desktop-agent`.
+
+Once the configuration below is in place, run the agent as a systemd user service (started with your user session,
+restarted when it fails):
+
+```bash
+desktop-agent install-service -c config.py
+journalctl --user -u desktop-agent -f
+```
+
+The shell commands run in the service's environment: commands that need the desktop session (e.g. `DISPLAY`) only
+work if the session exports it to systemd, e.g. `systemctl --user import-environment DISPLAY XAUTHORITY` in the
+autostart of your window manager.
 
 ### 2. Configuration (`.env`)
 

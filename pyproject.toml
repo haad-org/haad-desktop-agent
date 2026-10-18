@@ -9,7 +9,8 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
     "aiomqtt>=2.5.1",
     "click>=8.4.2",
-    "haad-mqtt-autodiscovery",
+    # private for now, so not on PyPI: installs from GitHub (via SSH), the source below replaces it for development
+    "haad-mqtt-autodiscovery @ git+ssh://git@github.com/haad-org/haad-mqtt-autodiscovery.git",
     "prometheus-client>=0.26.0",
     "python-dotenv>=1.2.2",
     "pyyaml>=6.0.3",
@@ -21,6 +22,15 @@ haad-mqtt-autodiscovery = { path = "../haad-mqtt-autodiscovery", editable = true
 [project.scripts]
 desktop-agent = "desktop_agent.cli:main"
 
+[tool.hatch.metadata]
+# the git dependency above
+allow-direct-references = true
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]

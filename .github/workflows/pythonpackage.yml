@@ -16,6 +16,17 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          path: desktop-agent
+
+      # a private sibling dependency ([tool.uv.sources] in pyproject.toml), not published to PyPI
+      - name: Checkout haad-mqtt-autodiscovery
+        uses: actions/checkout@v7
+        with:
+          repository: haad-org/haad-mqtt-autodiscovery
+          path: haad-mqtt-autodiscovery
+          token: ${{ secrets.GH_PAT }}
+
       - name: Install uv
         uses: astral-sh/setup-uv@v7
         with:
@@ -25,7 +36,9 @@ jobs:
         run: uv python install ${{ matrix.python-version }}
 
       - name: Install dependencies
-        run: uv sync --all-groups --no-sources
+        working-directory: desktop-agent
+        run: uv sync --all-groups
 
       - name: Run unit tests
-        run: uv run --no-sources pytest
+        working-directory: desktop-agent
+        run: uv run pytest
