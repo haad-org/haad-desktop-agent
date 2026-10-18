@@ -9,7 +9,9 @@ def test_service_unit_runs_the_config_from_its_directory():
     assert "ExecStart=/venv/bin/python -m desktop_agent.cli run -c /home/user/agent/config.py\n" in unit
     # the .env file next to the config is read from the working directory
     assert "WorkingDirectory=/home/user/agent\n" in unit
-    assert "WantedBy=default.target\n" in unit
+    # started and stopped with the graphical session, which provides DISPLAY etc.
+    assert "WantedBy=graphical-session.target\n" in unit
+    assert "PartOf=graphical-session.target\n" in unit
 
 
 def test_install_service_writes_the_unit_and_starts_it(tmp_path, monkeypatch):

@@ -33,17 +33,22 @@ uv tool install --no-sources git+ssh://git@github.com/haad-org/haad-desktop-agen
 `--no-sources` is required: without it, uv looks for `haad-mqtt-autodiscovery` next to the repository, where it lives
 during development. Upgrade with `uv tool upgrade desktop-agent`.
 
-Once the configuration below is in place, run the agent as a systemd user service (started with your user session,
-restarted when it fails):
+Once the configuration below is in place, run the agent as a systemd user service (started with your graphical
+session, restarted when it fails):
 
 ```bash
 desktop-agent install-service -c config.py
 journalctl --user -u desktop-agent -f
 ```
 
-The shell commands run in the service's environment: commands that need the desktop session (e.g. `DISPLAY`) only
-work if the session exports it to systemd, e.g. `systemctl --user import-environment DISPLAY XAUTHORITY` in the
-autostart of your window manager.
+The service is part of `graphical-session.target`, so the shell commands can reach the desktop. Desktop environments
+like GNOME or KDE start that target themselves. Window managers like i3 don't: export the session's environment and
+start a target bound to it from the autostart, e.g. with an `i3-session.target` containing
+`BindsTo=graphical-session.target`:
+
+```
+exec --no-startup-id systemctl --user import-environment DISPLAY XAUTHORITY && systemctl --user start i3-session.target
+```
 
 ### 2. Configuration (`.env`)
 

@@ -14,13 +14,14 @@ SERVICE_NAME = "desktop-agent.service"
 
 def render_service_unit(python: str, config_path: str) -> str:
     """
-    A systemd user service running the agent: in the user's session, so the shell commands can reach the desktop.
-    The .env file is read from the working directory, the directory of the config file.
+    A systemd user service running the agent while the user's graphical session is running, so the shell commands can
+    reach the desktop: the session has to start graphical-session.target once it exported its environment (DISPLAY,
+    ...) to the user manager. The .env file is read from the working directory, the directory of the config file.
     """
     return f"""[Unit]
 Description=desktop-agent: bridges this PC into Home Assistant via MQTT
-Wants=network-online.target
-After=network-online.target
+After=graphical-session.target
+PartOf=graphical-session.target
 
 [Service]
 WorkingDirectory={os.path.dirname(config_path)}
@@ -29,7 +30,7 @@ Restart=always
 RestartSec=5
 
 [Install]
-WantedBy=default.target
+WantedBy=graphical-session.target
 """
 
 @click.group()
