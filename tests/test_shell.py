@@ -3,7 +3,7 @@ import logging
 import sys
 
 from desktop_agent.components import shell
-from desktop_agent.components.shell import ShellStateMixin
+from desktop_agent.components.shell import ShellStateMixin, number_argument
 
 
 class FakeEntity(ShellStateMixin):
@@ -88,3 +88,11 @@ def test_restart_delay_is_spread(monkeypatch):
 
     assert all(1.0 <= s <= 1.5 for s in sleeps), sleeps
     assert len(set(sleeps)) > 1, "no jitter"
+
+
+def test_a_whole_number_is_an_integer_argument():
+    # Home Assistant sends e.g. "43" or "43.0": `sysctrl audio volume set` rejects "43.0"
+    assert number_argument(float("43")) == "43"
+    assert number_argument(float("43.0")) == "43"
+    assert number_argument(42.5) == "42.5"
+    assert number_argument(-3.0) == "-3"

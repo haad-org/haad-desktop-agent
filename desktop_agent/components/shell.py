@@ -177,6 +177,14 @@ class ShellSwitch(ShellStateMixin, MQTTSwitch):
         await self._publish_state("ON" if on else "OFF")
 
 
+def number_argument(value: float) -> str:
+    """
+    A number as the argument of a command: a whole number without a fraction ("43", not "43.0"), as commands that
+    take integers reject "43.0" (e.g. `sysctrl audio volume set`), others as they are ("42.5").
+    """
+    return str(int(value)) if value.is_integer() else str(value)
+
+
 class ShellNumber(ShellStateMixin, MQTTNumber):
     state_command_type = "number_state"
 
@@ -239,7 +247,7 @@ class ShellNumber(ShellStateMixin, MQTTNumber):
         if self.command_template:
             value = self.command_template(value)
 
-        await self._run(with_value(self.command_set, str(value)), "number_set")
+        await self._run(with_value(self.command_set, number_argument(value)), "number_set")
         await self._publish_state(payload)
 
 
