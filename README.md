@@ -17,6 +17,10 @@ By leveraging a purely declarative object-oriented structure via Python context 
 * **Independent & Decoupled:** Configured via a `.env` file, the daemon runs anywhere independently of your core `haad` setup, letting you track and control any workstation on your network.
 * **Rich Observability:** Built-in Prometheus metrics server out-of-the-box (`/metrics`), tallying command execution success rates, execution counts, and MQTT traffic health.
 
+## 📚 Documentation
+
+The [docs](docs/README.md) describe the configuration and architecture in detail.
+
 ## 🚀 Getting Started
 
 Setting up `desktop-agent` is as simple as installing any standard Python CLI application.

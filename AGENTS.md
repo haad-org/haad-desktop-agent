@@ -48,6 +48,11 @@ State entities (`ShellStateMixin`) either poll `command_state` or, with `watch=T
 
 Tests: `.venv/bin/python -m pytest`.
 
+### Documentation
+
+`docs/` holds the user documentation: `configuration.md` and `architecture.md`. Update the matching page with every
+change of behavior or configuration.
+
 ### 4. Observability
 
 - **Prometheus Exporter**: The `DesktopAgent` runs an embedded Prometheus exporter (via `prometheus-client`, default port `:8000`). It tracks:
