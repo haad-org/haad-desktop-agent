@@ -9,8 +9,8 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
     "aiomqtt>=2.5.1",
     "click>=8.4.2",
-    # private for now, so not on PyPI: installs from GitHub (via SSH), the source below replaces it for development
-    "haad-mqtt-autodiscovery @ git+ssh://git@github.com/haad-org/haad-mqtt-autodiscovery.git",
+    # not on PyPI: installs from GitHub, the source below replaces it for development
+    "haad-mqtt-autodiscovery @ git+https://github.com/haad-org/haad-mqtt-autodiscovery.git",
     "prometheus-client>=0.26.0",
     "python-dotenv>=1.2.2",
     "pyyaml>=6.0.3",

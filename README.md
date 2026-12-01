@@ -27,11 +27,11 @@ Setting up `desktop-agent` is as simple as installing any standard Python CLI ap
 
 ### 1. Installation
 
-desktop-agent and its dependency `haad-mqtt-autodiscovery` are private repositories for now, so they are installed
-from GitHub via SSH (your SSH key needs access to both). Install the CLI with `uv`:
+desktop-agent and its dependency `haad-mqtt-autodiscovery` are not on PyPI, so they are installed from GitHub.
+Install the CLI with `uv`:
 
 ```bash
-uv tool install --no-sources git+ssh://git@github.com/haad-org/haad-desktop-agent.git
+uv tool install --no-sources git+https://github.com/haad-org/haad-desktop-agent.git
 ```
 
 `--no-sources` is required: without it, uv looks for `haad-mqtt-autodiscovery` next to the repository, where it lives

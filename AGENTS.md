@@ -6,7 +6,7 @@ This document outlines the architecture, layout, and operation of **desktop-agen
 
 ## 📂 Project Structure & Ecosystem
 
-- **`desktop-agent`**: The core framework for the client device (`/home/markus/programming/PycharmProjects/desktop-agent`).
+- **`desktop-agent`**: The core framework for the client device (this repository).
 - **`haad-mqtt-autodiscovery`**: A standalone, versionable library utilized by both `desktop-agent` and `haad` to map Python classes to Home Assistant's native MQTT Discovery format.
 
 ## 🏗️ Architecture Overview
