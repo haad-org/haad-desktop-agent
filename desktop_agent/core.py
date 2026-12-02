@@ -60,8 +60,10 @@ class DesktopAgent:
         username: Optional[str],
         password: Optional[str]
     ) -> DesktopMQTTClient:
-        from dotenv import load_dotenv
-        load_dotenv()
+        from dotenv import find_dotenv, load_dotenv
+        # from the working directory (the service runs in the directory of the config file); without usecwd it
+        # is searched next to this module, inside the installed package
+        load_dotenv(find_dotenv(usecwd=True))
 
         resolved_host = broker_host or os.environ.get("MQTT_BROKER", "localhost")
         resolved_port = broker_port if broker_port is not None else int(os.environ.get("MQTT_PORT", 1883))

@@ -56,7 +56,7 @@ exec --no-startup-id systemctl --user import-environment DISPLAY XAUTHORITY && s
 
 ### 2. Configuration (`.env`)
 
-Create a `.env` file in your root to securely provide your MQTT Broker credentials:
+Create a `.env` file in the directory you start the agent from (for the service of `install-service`: the directory of the config file) to provide your MQTT Broker credentials:
 
 ```env
 MQTT_BROKER=192.168.1.50
